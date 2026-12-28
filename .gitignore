@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+
+# Environment variables
+.env
+
+# Data
+data/raw/*
+data/processed/*
+data/validated/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+!data/validated/.gitkeep
+
+# MLflow
+mlflow/artifacts/*
+
+# Airflow
+airflow/logs/*
+
+# Jupyter
+.ipynb_checkpoints/
+
+# IDE
+.idea/
+.vscode/
+
+# macOS
+.DS_Store
+
+# Logs
+*.log
+
+# Docker
+*.pid

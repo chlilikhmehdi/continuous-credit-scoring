@@ -1,0 +1,5 @@
+outs:
+- md5: b9fb8b605e44bff088e52bfb67a6e583
+  size: 5210117
+  hash: md5
+  path: historical_customers.csv

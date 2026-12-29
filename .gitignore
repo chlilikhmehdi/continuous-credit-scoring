@@ -38,3 +38,7 @@ airflow/logs/*
 
 # Docker
 *.pid
+# DVC metadata files must be tracked by Git
+!data/raw/*.dvc
+!data/processed/*.dvc
+!data/validated/*.dvc

@@ -1,0 +1,5 @@
+outs:
+- md5: ff556ddac90a6881573252f6e6bdf697
+  size: 2446385
+  hash: md5
+  path: historical_customers.parquet

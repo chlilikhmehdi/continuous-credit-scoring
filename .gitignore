@@ -5,7 +5,7 @@ __pycache__/
 .pytest_cache/
 .venv/
 venv/
-
+mlruns/
 # Environment variables
 .env
 
@@ -29,7 +29,7 @@ airflow/logs/*
 # IDE
 .idea/
 .vscode/
-
+*.pyc
 # macOS
 .DS_Store
 

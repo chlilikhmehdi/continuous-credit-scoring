@@ -1,16 +1,20 @@
 
 import json
-import shutil
-from pathlib import Path
-
+import os
 import joblib
 import matplotlib
+
 matplotlib.use("Agg")
+
 import matplotlib.pyplot as plt
 import mlflow
 import mlflow.sklearn
 import numpy as np
 import pandas as pd
+
+from pathlib import Path
+from mlflow.models import infer_signature
+from mlflow.tracking import MlflowClient
 
 from sklearn.metrics import (
     accuracy_score,
@@ -19,14 +23,12 @@ from sklearn.metrics import (
     f1_score,
     roc_auc_score,
     average_precision_score,
-    confusion_matrix,
     classification_report,
     ConfusionMatrixDisplay,
     RocCurveDisplay,
 )
 
 from src.models.model_config import (
-    ROOT_DIR,
     TRAIN_PATH,
     VALIDATION_PATH,
     BASELINE_DIR,
@@ -34,11 +36,12 @@ from src.models.model_config import (
     TARGET_COLUMN,
 )
 
-from src.models.mlflow_tracking import (
-    configure_mlflow,
-    REGISTERED_MODEL_NAME,
-)
+from src.models.mlflow_tracking import configure_mlflow
 
+
+# ============================================================
+# CONFIGURATION
+# ============================================================
 
 MODEL_NAMES = [
     "logistic_regression",
@@ -47,6 +50,15 @@ MODEL_NAMES = [
     "xgboost",
 ]
 
+REGISTERED_MODEL_NAME = os.getenv(
+    "MLFLOW_MODEL_NAME",
+    "CreditScoringModel",
+)
+
+
+# ============================================================
+# 1. LOAD DATA
+# ============================================================
 
 def load_data():
     """Charge les datasets train et validation."""
@@ -55,17 +67,33 @@ def load_data():
     validation_df = pd.read_csv(VALIDATION_PATH)
 
     X_train = train_df.drop(columns=[TARGET_COLUMN])
-    X_validation = validation_df.drop(columns=[TARGET_COLUMN])
+
+    X_validation = validation_df.drop(
+        columns=[TARGET_COLUMN]
+    )
 
     y_validation = validation_df[TARGET_COLUMN].astype(int)
 
-    return len(X_train), X_validation, y_validation
+    return (
+        len(X_train),
+        X_validation,
+        y_validation,
+    )
 
 
-def get_model_parameters(model, train_size, validation_size):
+# ============================================================
+# 2. EXTRACT MODEL PARAMETERS
+# ============================================================
+
+def get_model_parameters(
+    model,
+    train_size,
+    validation_size,
+):
     """Extrait les paramètres utiles du modèle."""
 
     classifier = model.named_steps["classifier"]
+
     model_params = classifier.get_params()
 
     params = {
@@ -91,15 +119,23 @@ def get_model_parameters(model, train_size, validation_size):
     ]
 
     for key in relevant_parameters:
+
         value = model_params.get(key)
 
         if value is not None:
-            params[key] = str(value) if isinstance(
-                value, (dict, list, tuple)
-            ) else value
+
+            params[key] = (
+                str(value)
+                if isinstance(value, (dict, list, tuple))
+                else value
+            )
 
     return params
 
+
+# ============================================================
+# 3. CREATE EVALUATION ARTIFACTS
+# ============================================================
 
 def create_artifacts(
     model_name,
@@ -110,11 +146,20 @@ def create_artifacts(
     """Crée les graphiques et rapports de chaque modèle."""
 
     output_dir = (
-        REPORT_DIR / "mlflow_artifacts" / model_name
+        REPORT_DIR
+        / "mlflow_artifacts"
+        / model_name
     )
-    output_dir.mkdir(parents=True, exist_ok=True)
 
-    # Matrice de confusion
+    output_dir.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
+
+    # --------------------------------------------------------
+    # Confusion Matrix
+    # --------------------------------------------------------
+
     fig, ax = plt.subplots(figsize=(6, 5))
 
     ConfusionMatrixDisplay.from_predictions(
@@ -126,15 +171,24 @@ def create_artifacts(
         cmap="Blues",
     )
 
-    ax.set_title(f"Confusion Matrix - {model_name}")
+    ax.set_title(
+        f"Confusion Matrix - {model_name}"
+    )
 
     fig.tight_layout()
 
-    confusion_path = output_dir / "confusion_matrix.png"
+    confusion_path = (
+        output_dir / "confusion_matrix.png"
+    )
+
     fig.savefig(confusion_path)
+
     plt.close(fig)
 
-    # Courbe ROC
+    # --------------------------------------------------------
+    # ROC Curve
+    # --------------------------------------------------------
+
     fig, ax = plt.subplots(figsize=(6, 5))
 
     RocCurveDisplay.from_predictions(
@@ -144,15 +198,22 @@ def create_artifacts(
         name=model_name,
     )
 
-    ax.set_title(f"ROC Curve - {model_name}")
+    ax.set_title(
+        f"ROC Curve - {model_name}"
+    )
 
     fig.tight_layout()
 
     roc_path = output_dir / "roc_curve.png"
+
     fig.savefig(roc_path)
+
     plt.close(fig)
 
-    # Rapport de classification
+    # --------------------------------------------------------
+    # Classification Report
+    # --------------------------------------------------------
+
     report = classification_report(
         y_true,
         y_pred,
@@ -162,67 +223,221 @@ def create_artifacts(
         zero_division=0,
     )
 
-    report_path = output_dir / "classification_report.json"
+    report_path = (
+        output_dir / "classification_report.json"
+    )
 
-    with open(report_path, "w", encoding="utf-8") as file:
-        json.dump(report, file, indent=4)
+    with open(
+        report_path,
+        "w",
+        encoding="utf-8",
+    ) as file:
+
+        json.dump(
+            report,
+            file,
+            indent=4,
+        )
 
     return output_dir
 
 
+# ============================================================
+# 4. LOG MODEL WITH SIGNATURE
+# ============================================================
+
+def log_model_with_signature(
+    model,
+    X_validation,
+):
+    """
+    Enregistre le modèle MLflow avec :
+    - Input signature
+    - Output signature
+    - Input example
+    """
+
+    input_example = (
+        X_validation
+        .head(5)
+        .copy()
+    )
+
+    # Predictions
+    predictions = model.predict(
+        input_example
+    )
+
+    # Infer signature
+    signature = infer_signature(
+        input_example,
+        predictions,
+    )
+
+    # Log model
+    mlflow.sklearn.log_model(
+        sk_model=model,
+        artifact_path="model",
+        signature=signature,
+        input_example=input_example,
+    )
+
+    print(
+        "\nModel logged with input signature successfully."
+    )
+
+    return signature
+
+
+# ============================================================
+# 5. LOG OPTIONAL CONFIGURATION
+# ============================================================
+
+def log_training_configuration():
+    """
+    Enregistre training_config.json s'il existe.
+    """
+
+    config_path = Path(
+        "config/training_config.json"
+    )
+
+    if config_path.exists():
+
+        mlflow.log_artifact(
+            str(config_path),
+            artifact_path="configuration",
+        )
+
+        print(
+            "Training configuration logged."
+        )
+
+
+# ============================================================
+# 6. MAIN
+# ============================================================
+
 def main():
+
     print("=" * 65)
     print("PHASE 05 - MLFLOW EXPERIMENT LOGGING")
     print("=" * 65)
 
+    # --------------------------------------------------------
+    # MLflow configuration
+    # --------------------------------------------------------
+
     configure_mlflow()
 
-    train_size, X_validation, y_validation = load_data()
+    # --------------------------------------------------------
+    # Load datasets
+    # --------------------------------------------------------
 
-    print(f"\nTraining rows: {train_size}")
-    print(f"Validation rows: {len(X_validation)}")
+    (
+        train_size,
+        X_validation,
+        y_validation,
+    ) = load_data()
+
+    print(
+        f"\nTraining rows: {train_size}"
+    )
+
+    print(
+        f"Validation rows: {len(X_validation)}"
+    )
+
+    # Store results for model selection
+    results = []
+
+    # --------------------------------------------------------
+    # Train model evaluation and logging
+    # --------------------------------------------------------
 
     for model_name in MODEL_NAMES:
 
-        model_path = BASELINE_DIR / f"{model_name}.joblib"
+        model_path = (
+            BASELINE_DIR
+            / f"{model_name}.joblib"
+        )
 
         if not model_path.exists():
+
             raise FileNotFoundError(
                 f"Missing model: {model_path}"
             )
 
         print("\n" + "-" * 65)
-        print(f"Logging model: {model_name}")
 
+        print(
+            f"Logging model: {model_name}"
+        )
+
+        # Load trained model
         model = joblib.load(model_path)
 
-        y_pred = model.predict(X_validation)
-        y_proba = model.predict_proba(X_validation)[:, 1]
+        # Predictions
+        y_pred = model.predict(
+            X_validation
+        )
+
+        y_proba = model.predict_proba(
+            X_validation
+        )[:, 1]
+
+        # ----------------------------------------------------
+        # Metrics
+        # ----------------------------------------------------
 
         metrics = {
-            "accuracy": accuracy_score(y_validation, y_pred),
+            "accuracy": accuracy_score(
+                y_validation,
+                y_pred,
+            ),
+
             "precision": precision_score(
-                y_validation, y_pred, zero_division=0
+                y_validation,
+                y_pred,
+                zero_division=0,
             ),
+
             "recall": recall_score(
-                y_validation, y_pred, zero_division=0
+                y_validation,
+                y_pred,
+                zero_division=0,
             ),
+
             "f1_score": f1_score(
-                y_validation, y_pred, zero_division=0
+                y_validation,
+                y_pred,
+                zero_division=0,
             ),
+
             "roc_auc": roc_auc_score(
-                y_validation, y_proba
+                y_validation,
+                y_proba,
             ),
+
             "pr_auc": average_precision_score(
-                y_validation, y_proba
+                y_validation,
+                y_proba,
             ),
         }
+
+        # ----------------------------------------------------
+        # Parameters
+        # ----------------------------------------------------
 
         params = get_model_parameters(
             model,
             train_size,
             len(X_validation),
         )
+
+        # ----------------------------------------------------
+        # Evaluation artifacts
+        # ----------------------------------------------------
 
         artifact_dir = create_artifacts(
             model_name,
@@ -231,48 +446,191 @@ def main():
             y_proba,
         )
 
+        # ----------------------------------------------------
+        # MLflow run
+        # ----------------------------------------------------
+
         with mlflow.start_run(
             run_name=model_name
         ) as run:
 
-            mlflow.set_tags({
-                "model_name": model_name,
-                "model_family": params["algorithm"],
-                "phase": "05",
-                "dataset": "synthetic_credit_scoring",
-            })
-
+            # Log parameters
             mlflow.log_params(params)
+
+            # Log metrics
             mlflow.log_metrics(metrics)
 
-            # Enregistrer le modèle dans les artefacts du run.
-            mlflow.sklearn.log_model(
-                sk_model=model,
-                artifact_path="model",
-            )
+            # Log tags
+            mlflow.set_tags({
+                "model_name": model_name,
+                "project": "continuous-credit-scoring",
+                "phase": "05",
+                "task": "credit_scoring",
+            })
 
-            # Enregistrer les graphiques et rapports.
+            # Log evaluation artifacts
             mlflow.log_artifacts(
                 str(artifact_dir),
                 artifact_path="evaluation",
             )
 
-            # Enregistrer la configuration de l'entraînement.
-            training_config = BASELINE_DIR / "training_config.json"
+            # Log optional training configuration
+            log_training_configuration()
 
-            if training_config.exists():
-                mlflow.log_artifact(
-                    str(training_config),
-                    artifact_path="configuration",
-                )
+            # Log model with signature
+            log_model_with_signature(
+                model,
+                X_validation,
+            )
 
-            print(f"Run ID: {run.info.run_id}")
+            # Store run information
+            results.append({
+                "model_name": model_name,
+                "run_id": run.info.run_id,
+                "roc_auc": metrics["roc_auc"],
+                "f1_score": metrics["f1_score"],
+                "artifact_uri": run.info.artifact_uri,
+            })
 
-            for metric_name, value in metrics.items():
-                print(f"{metric_name}: {value:.4f}")
+            print(
+                f"\nRun ID: {run.info.run_id}"
+            )
+
+            print(
+                f"ROC-AUC: {metrics['roc_auc']:.4f}"
+            )
+
+            print(
+                f"F1-score: {metrics['f1_score']:.4f}"
+            )
+
+    # ========================================================
+    # 7. BEST MODEL SELECTION
+    # ========================================================
 
     print("\n" + "=" * 65)
-    print("ALL EXPERIMENTS LOGGED SUCCESSFULLY")
+    print("BEST MODEL SELECTION")
+    print("=" * 65)
+
+    best_model = max(
+        results,
+        key=lambda item: item["roc_auc"],
+    )
+
+    print(
+        f"Best model: {best_model['model_name']}"
+    )
+
+    print(
+        f"ROC-AUC: {best_model['roc_auc']:.4f}"
+    )
+
+    print(
+        f"Run ID: {best_model['run_id']}"
+    )
+
+    # ========================================================
+    # 8. REGISTER BEST MODEL
+    # ========================================================
+
+    print("\n" + "=" * 65)
+    print("REGISTERING BEST MODEL")
+    print("=" * 65)
+
+    model_uri = (
+        f"runs:/{best_model['run_id']}/model"
+    )
+
+    registered_model = mlflow.register_model(
+        model_uri=model_uri,
+        name=REGISTERED_MODEL_NAME,
+    )
+
+    print(
+        "\nMODEL REGISTERED SUCCESSFULLY"
+    )
+
+    print(
+        f"Registered model: {REGISTERED_MODEL_NAME}"
+    )
+
+    print(
+        f"New version: {registered_model.version}"
+    )
+
+    # ========================================================
+    # 9. VERIFY REGISTERED MODEL SIGNATURE
+    # ========================================================
+
+    print("\n" + "=" * 65)
+    print("VERIFYING REGISTERED MODEL")
+    print("=" * 65)
+
+    client = MlflowClient()
+
+    model_version = client.get_model_version(
+        name=REGISTERED_MODEL_NAME,
+        version=registered_model.version,
+    )
+
+    model_info = mlflow.models.get_model_info(
+        model_version.source
+    )
+
+    print(
+        f"Model name: {REGISTERED_MODEL_NAME}"
+    )
+
+    print(
+        f"Model version: {registered_model.version}"
+    )
+
+    print(
+        f"Model source: {model_version.source}"
+    )
+
+    print(
+        f"Input signature: {model_info.signature}"
+    )
+
+    print(
+        f"Model flavors: {list(model_info.flavors.keys())}"
+    )
+
+    if model_info.signature is None:
+
+        raise ValueError(
+            "Registered model has no input signature."
+        )
+
+    print(
+        "\nInput signature verified successfully."
+    )
+
+    # ========================================================
+    # 10. FINAL SUMMARY
+    # ========================================================
+
+    print("\n" + "=" * 65)
+    print("PHASE 05 - COMPLETED")
+    print("=" * 65)
+
+    print(
+        f"Best model: {best_model['model_name']}"
+    )
+
+    print(
+        f"Registered model: {REGISTERED_MODEL_NAME}"
+    )
+
+    print(
+        f"Registered version: {registered_model.version}"
+    )
+
+    print(
+        "Signature: VALID"
+    )
+
     print("=" * 65)
 
 

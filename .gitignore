@@ -42,3 +42,4 @@ airflow/logs/*
 !data/raw/*.dvc
 !data/processed/*.dvc
 !data/validated/*.dvc
+/reports

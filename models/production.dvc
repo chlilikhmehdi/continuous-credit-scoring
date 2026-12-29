@@ -1,0 +1,6 @@
+outs:
+- md5: f482a9d8b3234f60773a54e4aff6f26a.dir
+  size: 483284
+  nfiles: 1
+  hash: md5
+  path: production

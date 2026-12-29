@@ -1,0 +1,6 @@
+outs:
+- md5: e6faccae8b3af80ef360b83c64fe7734.dir
+  size: 22115550
+  nfiles: 5
+  hash: md5
+  path: baseline

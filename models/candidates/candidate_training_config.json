@@ -1,0 +1,68 @@
+{
+    "training_type": "candidate",
+    "phase": "10",
+    "training_date": "2026-12-30T21:03:31.578733+00:00",
+    "training_rows": 35000,
+    "validation_rows": 7500,
+    "target_column": "target",
+    "features": [
+        "age",
+        "annual_income",
+        "debt_to_income",
+        "credit_utilization",
+        "previous_defaults",
+        "payment_delays_12m",
+        "loan_to_income"
+    ],
+    "random_state": 42,
+    "models": {
+        "logistic_regression": {
+            "run_id": "9cd62a05e1514c0d9c1a2eacae03eeb3",
+            "model_path": "/Users/mac/continuous-credit-scoring/continuous-credit-scoring/models/candidates/logistic_regression.joblib",
+            "metrics": {
+                "accuracy": 0.7496,
+                "precision": 0.4011177987962167,
+                "recall": 0.657968970380818,
+                "f1_score": 0.4983974358974359,
+                "roc_auc": 0.7814026360009815,
+                "average_precision": 0.5609086894766141
+            }
+        },
+        "decision_tree": {
+            "run_id": "63e012b266ef4932bbc1d22592363abe",
+            "model_path": "/Users/mac/continuous-credit-scoring/continuous-credit-scoring/models/candidates/decision_tree.joblib",
+            "metrics": {
+                "accuracy": 0.7172,
+                "precision": 0.3632827693504473,
+                "recall": 0.6586741889985895,
+                "f1_score": 0.4682877914264227,
+                "roc_auc": 0.756175185024227,
+                "average_precision": 0.5243473743657207
+            }
+        },
+        "random_forest": {
+            "run_id": "bdc7ddfa87224b46af2950689f523742",
+            "model_path": "/Users/mac/continuous-credit-scoring/continuous-credit-scoring/models/candidates/random_forest.joblib",
+            "metrics": {
+                "accuracy": 0.7785333333333333,
+                "precision": 0.43588390501319263,
+                "recall": 0.5825105782792666,
+                "f1_score": 0.498641714458195,
+                "roc_auc": 0.7757431464391908,
+                "average_precision": 0.5579551524664503
+            }
+        },
+        "xgboost": {
+            "run_id": "ea07db70ca30495d94b2bac22df13032",
+            "model_path": "/Users/mac/continuous-credit-scoring/continuous-credit-scoring/models/candidates/xgboost.joblib",
+            "metrics": {
+                "accuracy": 0.748,
+                "precision": 0.39792387543252594,
+                "recall": 0.6488011283497884,
+                "f1_score": 0.4932975871313673,
+                "roc_auc": 0.779320954013995,
+                "average_precision": 0.5609830518050369
+            }
+        }
+    }
+}

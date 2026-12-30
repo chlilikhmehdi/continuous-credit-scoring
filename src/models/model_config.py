@@ -8,6 +8,7 @@ VALIDATION_PATH = ROOT_DIR / "data/processed/validation.csv"
 TEST_PATH = ROOT_DIR / "data/processed/test.csv"
 
 BASELINE_DIR = ROOT_DIR / "models/baseline"
+CANDIDATE_DIR = ROOT_DIR / "models/candidates"
 PRODUCTION_DIR = ROOT_DIR / "models/production"
 
 REPORT_DIR = ROOT_DIR / "reports/model_evaluation"

@@ -1,0 +1,82 @@
+groups:
+  - name: credit_scoring_alerts
+    rules:
+
+      # 1. Kafka exporter unavailable
+      - alert: KafkaDown
+        expr: up{job="kafka-exporter"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Kafka exporter is down"
+          description: "Prometheus cannot scrape the Kafka exporter."
+
+      # 2. Spark monitoring exporter unavailable
+      - alert: SparkDown
+        expr: up{job="credit-scoring-python"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Spark monitoring exporter is down"
+          description: "The Python exporter used by the Spark streaming job is unavailable."
+
+      # 3. Average Spark micro-batch duration above 10 seconds
+      - alert: HighSparkLatency
+        expr: |
+          (
+            rate(credit_spark_batch_duration_seconds_sum[5m])
+            /
+            rate(credit_spark_batch_duration_seconds_count[5m])
+          ) > 10
+          and
+          rate(credit_spark_batch_duration_seconds_count[5m]) > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High Spark micro-batch latency"
+          description: "Average Spark micro-batch duration is above 10 seconds."
+
+      # 4. Kafka publishing errors
+      - alert: KafkaPublishErrors
+        expr: sum(increase(credit_kafka_publish_errors[5m])) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Kafka publishing errors detected"
+          description: "Kafka publishing errors were recorded during the last 5 minutes."
+
+      # 5. No predictions during the last 10 minutes
+      - alert: NoNewPredictions
+        expr: |
+          (
+            (sum(increase(credit_ml_predictions[10m])) or vector(0)) == 0
+          )
+          and
+          (up{job="credit-scoring-python"} == 1)
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "No new credit predictions"
+          description: "No credit predictions have been recorded during the last 10 minutes."
+
+      # 6. High-risk predictions exceed 50%
+      - alert: HighRiskSurge
+        expr: |
+          (
+            sum(increase(credit_ml_predictions{risk_level="HIGH"}[10m]))
+            /
+            clamp_min(sum(increase(credit_ml_predictions[10m])), 1)
+          ) > 0.5
+          and
+          sum(increase(credit_ml_predictions[10m])) >= 10
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High-risk prediction surge"
+          description: "More than 50% of the last 10 minutes' predictions are classified as HIGH."

@@ -23,23 +23,59 @@ def generate_event(
     seed: Optional[int] = None,
 ) -> Dict:
 
-    if seed is not None:
-        random.seed(seed)
+    rng = random.Random(seed)
 
-    event_type = random.choice(EVENT_TYPES)
-
-    amount = round(random.uniform(100, 15000), 2)
+    annual_income = round(rng.uniform(30000, 500000), 2)
+    monthly_debt = round(rng.uniform(500, 12000), 2)
 
     return {
         "event_id": str(uuid.uuid4()),
-        "event_type": event_type,
+        "event_type": rng.choice(EVENT_TYPES),
+
         "customer_id": str(customer_id),
         "loan_id": str(loan_id),
-        "amount": amount,
+
+        "amount": round(rng.uniform(100, 15000), 2),
         "currency": "MAD",
+
+        # Model features
+        "age": rng.randint(21, 70),
+        "annual_income": annual_income,
+        "employment_years": rng.randint(0, 40),
+        "profession": rng.choice([
+            "Engineer",
+            "Teacher",
+            "Doctor",
+            "Manager",
+            "Developer",
+            "Accountant",
+            "Other",
+        ]),
+        "city": rng.choice([
+            "Casablanca",
+            "Rabat",
+            "Marrakech",
+            "Tangier",
+            "Fes",
+            "Agadir",
+        ]),
+        "loan_amount": round(rng.uniform(5000, 500000), 2),
+        "loan_term": rng.choice([12, 24, 36, 48, 60, 72, 84]),
+        "interest_rate": round(rng.uniform(2, 15), 2),
+        "monthly_debt": monthly_debt,
+        "credit_history": round(rng.uniform(0, 30), 2),
+        "credit_utilization": round(rng.uniform(0, 1), 4),
+        "debt_to_income": round(
+            monthly_debt / max(annual_income / 12, 1), 4
+        ),
+        "previous_defaults": rng.randint(0, 3),
+        "payment_delays_12m": rng.randint(0, 12),
+        "successful_payments_12m": rng.randint(0, 12),
+
         "event_timestamp": datetime.now(
             timezone.utc
         ).isoformat(),
+
         "source": "financial-event-generator",
         "event_version": 1,
     }
@@ -57,17 +93,18 @@ def generate_events(
 
     events = []
 
-    for i in range(count):
+    for _ in range(count):
 
         customer_id = f"CUST-{rng.randint(1000, 9999)}"
         loan_id = f"LOAN-{rng.randint(10000, 99999)}"
 
-        event = generate_event(
-            customer_id=customer_id,
-            loan_id=loan_id,
+        events.append(
+            generate_event(
+                customer_id=customer_id,
+                loan_id=loan_id,
+                seed=rng.randint(0, 10**9),
+            )
         )
-
-        events.append(event)
 
     return events
 
@@ -88,25 +125,23 @@ def generate_events_from_dataframe(
     if "loan_id" not in loans.columns:
         raise ValueError("Missing loan_id in loans")
 
-    rng = random.Random(seed)
+    if count <= 0:
+        raise ValueError("count must be positive")
 
+    rng = random.Random(seed)
     events = []
 
     for _ in range(count):
 
-        customer = customers.iloc[
-            rng.randrange(len(customers))
-        ]
+        customer = customers.iloc[rng.randrange(len(customers))]
+        loan = loans.iloc[rng.randrange(len(loans))]
 
-        loan = loans.iloc[
-            rng.randrange(len(loans))
-        ]
-
-        event = generate_event(
-            customer_id=str(customer["customer_id"]),
-            loan_id=str(loan["loan_id"]),
+        events.append(
+            generate_event(
+                customer_id=str(customer["customer_id"]),
+                loan_id=str(loan["loan_id"]),
+                seed=rng.randint(0, 10**9),
+            )
         )
-
-        events.append(event)
 
     return events

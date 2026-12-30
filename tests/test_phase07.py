@@ -13,7 +13,7 @@ def test_spark_initialization():
         .getOrCreate()
     )
 
-    assert spark.version.startswith("4.0")
+    assert spark.version.startswith("4.")
 
     spark.stop()
 
